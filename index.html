@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><title>Rapor Tahfizh Darul Hadits</title>
+<style>
+:root{--hijau:#065f36;--emas:#c79a2b;--teks:#17261f;--garis:#d5e0d9;--latar:#f3f7f4}
+*{box-sizing:border-box}body{margin:0;font:16px/1.5 "Segoe UI",system-ui,sans-serif;color:var(--teks);background:var(--latar)}
+header{background:var(--hijau);color:#fff;padding:20px;border-bottom:4px solid var(--emas)}h1{margin:0;font:700 1.5rem Georgia,serif}
+main{max-width:900px;margin:auto;padding:16px}
+input,select,button{font:inherit;padding:10px 12px;border:1px solid var(--garis);border-radius:6px}
+button{background:var(--hijau);color:#fff;border:0;cursor:pointer}
+#masuk{display:grid;gap:10px;max-width:340px;margin:32px auto}.alat{display:flex;gap:8px;flex-wrap:wrap}
+.gulir{overflow-x:auto;background:#fff;margin-top:12px}table{width:100%;border-collapse:collapse}
+th,td{padding:8px 10px;border-bottom:1px solid var(--garis);text-align:left;white-space:nowrap}
+td button{background:none;color:var(--hijau);padding:0;text-decoration:underline}
+#input{background:#fff;padding:16px;margin-top:12px}#input .kotak{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}#input label{display:grid;font-size:.85rem}
+#rapor{background:#fff;padding:24px;margin-top:12px}.juz{display:grid;grid-template-columns:repeat(10,1fr);gap:4px}
+.juz i{font-style:normal;text-align:center;border:1px solid var(--garis);padding:4px 0}.juz .lulus{background:var(--emas);border-color:var(--emas);font-weight:700}
+[hidden]{display:none!important}
+@media print{header,.alat,.gulir,#input,#pesan{display:none!important}body{background:#fff}.juz i{-webkit-print-color-adjust:exact;print-color-adjust:exact}@page{size:A4;margin:14mm}}
+</style>
+</head>
+<body>
+<header><h1 id="judul">Rapor Tahfizh Darul Hadits</h1><div id="sub">Masuk untuk melihat nilai</div></header>
+<main>
+<form id="masuk">
+  <input id="email" type="email" placeholder="Email" required autocomplete="username">
+  <input id="kode" type="password" placeholder="Kode login" required autocomplete="current-password">
+  <button>Masuk</button>
+</form>
+<p id="pesan" role="status"></p>
+<section id="isi" hidden>
+  <div class="alat"><select id="kelas" aria-label="Kelas"></select><input id="cari" placeholder="Cari nama santri"><button id="muat">Muat ulang</button><button id="keluar">Keluar</button></div>
+  <div class="gulir"><table><thead><tr><th>Nama</th><th>Kelas</th><th>Capaian</th><th>Status</th><th>Ujian</th><th>Hadir</th></tr></thead><tbody id="baris"></tbody></table></div>
+  <article id="rapor" hidden></article>
+  <form id="input" hidden></form>
+</section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const aman = v => String(v ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+let data, akun;
+
+async function muat() {
+  $('pesan').textContent = 'Memuat data…';
+  try {
+    const r = await fetch('/api/data', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(akun) });
+    const d = await r.json();
+    if (d.error) throw new Error(d.error);
+    data = d;
+  } catch (e) { $('pesan').textContent = e.message; return; }
+  $('pesan').textContent = data.siswa.length ? '' : 'Belum ada santri untuk kelas Anda.';
+  $('masuk').hidden = true; $('isi').hidden = false; $('rapor').hidden = true;
+  $('judul').textContent = data.lembaga;
+  $('sub').textContent = `Semester ${data.semester}, ${data.tahun}. Masuk sebagai ${data.pengguna}`;
+  const kelas = [...new Set(data.siswa.map(s => s.kelas))];
+  $('kelas').innerHTML = '<option value="">Semua kelas</option>' + kelas.map(k => `<option>${aman(k)}</option>`).join('');
+  tampil();
+}
+
+function tampil() {
+  const k = $('kelas').value, c = $('cari').value.toLowerCase();
+  $('baris').innerHTML = data.siswa.map((s, i) => (!k || s.kelas === k) && s.nama.toLowerCase().includes(c)
+    ? `<tr><td><button data-i="${i}">${aman(s.nama)}</button></td><td>${aman(s.kelas)}</td><td>${aman(s.persen)}</td><td>${aman(s.status)}</td><td>${aman(s.ujian)}</td><td>${aman(s.hadir)}</td></tr>` : '').join('');
+}
+
+function rapor(s) {
+  const isi = [['NIS / NISN', s.nis], ['Kelas', s.kelas], ['Guru halaqah', s.guru], ['Hafalan akhir', s.hafalan], ['Capaian target', s.persen], ['Status target', s.status],
+    ["Tasmi' bulanan", s.bulanan], ["Tasmi' juz", s.tasmi], ['Ujian akhir semester', s.akhir], ['Rata-rata ujian', `${s.ujian} ${s.predikatUjian}`],
+    ['Bacaan', `${s.bacaan} ${s.predikatBacaan}`], ['Kehadiran', s.hadir], ['Sikap', s.sikap]];
+  $('rapor').innerHTML = `<h2>${aman(s.nama)}</h2><table>${isi.map(([a, b]) => `<tr><th>${a}</th><td>${aman(b) || '-'}</td></tr>`).join('')}</table>
+    <h3>Peta 30 juz</h3><div class="juz">${Array.from({ length: 30 }, (_, n) => `<i class="${s.juz[n] ? 'lulus' : ''}">${n + 1}</i>`).join('')}</div>
+    <p class="alat"><button onclick="print()">Cetak rapor (A4)</button><button id="isiNilai">Input nilai</button></p>`;
+  $('input').hidden = true;
+  $('isiNilai').onclick = () => formulir(s);
+  $('rapor').hidden = false;
+  $('rapor').scrollIntoView();
+}
+
+function formulir(s) {
+  const kotak = ([kol, label, jenis]) => {
+    const v = aman(s.isi[kol]);
+    if (jenis === 'p') return `<label>${aman(label)}<select name="${kol}"><option value=""></option>${data.sikap.map(o => `<option${o === s.isi[kol] ? ' selected' : ''}>${o}</option>`).join('')}</select></label>`;
+    const tipe = { a: 'number" min="0" step="any', s: 'number" min="0" max="100" step="any', d: 'date', t: 'text' }[jenis];
+    return `<label>${aman(label)}<input name="${kol}" type="${tipe}" value="${v}"></label>`;
+  };
+  $('input').innerHTML = `<h3>Input nilai: ${aman(s.nama)} (${aman(s.kelas)})</h3><div class="kotak">${data.isian.map(kotak).join('')}</div><p><button id="simpan">Simpan nilai</button></p>`;
+  $('input').hidden = false;
+  $('input').scrollIntoView();
+  $('input').onsubmit = async e => {
+    e.preventDefault();
+    const nilai = {};
+    // hanya isian yang diubah yang dikirim
+    for (const el of $('input').querySelectorAll('[name]')) if (el.value !== (el.type === 'number' && s.isi[el.name] !== '' ? String(Number(s.isi[el.name])) : s.isi[el.name])) nilai[el.name] = el.value;
+    if (!Object.keys(nilai).length) { $('pesan').textContent = 'Belum ada yang diubah.'; return; }
+    $('simpan').disabled = true;
+    $('pesan').textContent = 'Menyimpan…';
+    try {
+      const r = await fetch('/api/data', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...akun, aksi: 'simpan', nama: s.nama, kelas: s.kelas, nilai }) });
+      const d = await r.json();
+      if (d.error) throw new Error(d.error);
+      data = d;
+      tampil();
+      rapor(data.siswa.find(x => x.nama === s.nama && x.kelas === s.kelas));
+      $('pesan').textContent = d.pesan;
+      alert(d.pesan);
+    } catch (err) { alert(err.message); $('pesan').textContent = err.message; $('simpan').disabled = false; }
+  };
+}
+
+$('masuk').onsubmit = e => { e.preventDefault(); akun = { email: $('email').value, kode: $('kode').value }; muat(); };
+$('kelas').onchange = $('cari').oninput = tampil;
+$('muat').onclick = muat;
+$('keluar').onclick = () => location.reload();
+$('baris').onclick = e => { if (e.target.dataset.i) rapor(data.siswa[e.target.dataset.i]); };
+</script>
+</body>
+</html>
